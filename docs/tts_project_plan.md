@@ -284,10 +284,36 @@ WSL 本機控制 / 驗收腳本 (uv run scripts/verify_all.py)
 
 | # | 項目 | 何時處理 |
 | :--- | :--- | :--- |
-| 1 | 兩個引擎的實際 VRAM 占用，以及雙開是否超過 16 GB | Stage 5 |
-| 2 | BreezyVoice（CosyVoice 架構）在 torch 2.7+ / cu128 下能否執行 | Stage 4 |
-| 3 | BreezyVoice 的 `deepspeed==0.14.2` 在 runtime 映像檔能否安裝，或可否移除 | Stage 4 |
-| 4 | `g2pw` 套件的模型下載方式與存放位置 | Stage 4 |
+| 1 | 兩個引擎的實際 VRAM 占用，以及雙開是否超過 16 GB | ✅ 已實測，見第 5 節 |
+| 2 | BreezyVoice（CosyVoice 架構）在 torch 2.7+ / cu128 下能否執行 | ✅ 可執行，見第 5 節 |
+| 3 | BreezyVoice 的 `deepspeed==0.14.2` 在 runtime 映像檔能否安裝，或可否移除 | ✅ 已移除 |
+| 4 | `g2pw` 套件的模型下載方式與存放位置 | ✅ 見第 5 節 |
 | 5 | bilibili Model License 對個人用途與聲音克隆的限制（使用者已閱讀） | — |
 
 > 已確認：`v2.5.0` 到鎖定的 `main` commit 之間只改了推論程式、WebUI、測試與文件，`pyproject.toml` 未變動，第 3 節的依賴需求同樣適用。
+
+### 5. 實測結果（2026-12-13）
+
+| 項目 | 結果 |
+| :--- | :--- |
+| IndexTTS-2.5 VRAM（BF16，單句推論） | allocated 5.50 GB、reserved 5.87 GB；模型載入約 45 秒 |
+| BreezyVoice VRAM（單句推論） | allocated 2.25 GB、reserved 4.53 GB；模型載入約 76 秒 |
+| 兩引擎同時推論 | 整張卡峰值 10.94 GiB（含 Windows 閒置約 1.9 GiB），**未超過 16 GB，可雙開** |
+| BreezyVoice 在 torch 2.7.1 / cu128 | **可執行**（第 4 節第 2 項已解決） |
+| BreezyVoice 的 `deepspeed` | 已移除，推論不需要（第 4 節第 3 項已解決） |
+| `g2pw` 模型 | 首次使用時自動下載到 `checkpoints/g2pw/G2PWModel`；`bert-base-chinese` tokenizer 存在 `checkpoints/hf_home` |
+| BreezyVoice 台灣讀音 | g2pW 自動將「垃圾」標為 `[:ㄌㄜ4]` `[:ㄙㄜ4]`（台灣口語讀音） |
+| 速度 | IndexTTS 約 1–2 倍即時；BreezyVoice 約 2.5–5 倍即時（12–21 秒語音需 30–100 秒） |
+| 映像檔大小 | `local/indextts` 34.3 GB、`local/breezyvoice` 23.4 GB |
+
+### 6. 實作時遇到的問題與根本原因
+
+| 問題 | 根本原因 | 處理方式 |
+| :--- | :--- | :--- |
+| IndexTTS 啟動時 `PermissionError: .../tagger_cache` | 上游把 WeTextProcessing 規則快取寫在套件目錄，容器以 UID 1000 執行無寫入權限 | 建置時以 `prewarm.py` 預先產生快取 |
+| IndexTTS 輸出約 2% 取樣點削波 | 上游生成時以 `torch.clamp` 硬削；參考音過響（-21 dBFS）時輸出超出範圍 | 參考音改以有聲段平均 -27 dBFS 正規化；驗收加入削波檢查 |
+| `openai-whisper==20231117` 建置失敗 | 其 `setup.py` 需要 `pkg_resources`，setuptools 81 起已移除 | 以 `--build-constraints` 限制 `setuptools<81` |
+| BreezyVoice `'Loader' object has no attribute 'max_depth'` | HyperPyYAML 1.2.2 未設 `ruamel.yaml` 上限，裝到不相容的 0.19 | 鎖定 `ruamel.yaml<0.19` |
+| BreezyVoice `No module named 'pkg_resources'`（執行期） | Matcha-TTS 需要 `pkg_resources`，venv 內為 setuptools 84 | venv 內鎖定 `setuptools<81` |
+| 兩引擎同時啟動時 `CUDA-capable device(s) is/are busy` | 推測為 WSL 下兩程序同時初始化 CUDA 的競爭（運算模式為 Default；錯開 20 秒即正常） | 同時使用時錯開啟動；日後 API 版模型常駐即不會同時初始化 |
+| 建置 log 的結束碼永遠是 0 | 從 PowerShell 呼叫 `wsl ... bash -c '...$?...'` 時，`$?` 在傳入前就被展開 | 以 log 內的 `ERROR` / `failed to solve` 與映像檔是否存在判斷 |
