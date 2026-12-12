@@ -1,5 +1,7 @@
 # 本地自架 AI 語音合成工作流（TTS Server）— 部署與開發手冊
 
+> ⚠️ **已過時**：本文件為 Fish Speech V1.5 單引擎方案，已由 [tts_project_plan.md](tts_project_plan.md)（IndexTTS-2.5 + BreezyVoice 雙引擎）取代，僅保留供參考。
+
 > **專案名稱：** `tts`
 > **目標引擎：** Fish Speech V1.5（鎖定 git tag `v1.5.1`，Zero-shot 零樣本克隆）
 > **核心目標：** 驗證「日文角色參考音 → 生成可用繁體中文語音（`.wav`）」
