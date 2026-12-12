@@ -1,0 +1,9 @@
+[
+  {
+    "text": "今天天氣很好，我們和朋友一起去散步。垃圾要記得分類，星期三晚上收回收。他們兩個人長得一樣高。這部電影真好[:ㄏㄠ3]看。",
+    "lang": "zh",
+    "ref": "/app/ref_audio/tw_sample.wav",
+    "ref_text_file": "/app/ref_audio/tw_sample.txt",
+    "out": "/app/output/03_tw_to_tw.wav"
+  }
+]

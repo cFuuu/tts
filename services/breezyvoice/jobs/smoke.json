@@ -1,0 +1,9 @@
+[
+  {
+    "text": "測試成功，這是本地伺服器產生的語音。",
+    "lang": "zh",
+    "ref": "/app/ref_audio/examples/breezyvoice_example.wav",
+    "ref_text_file": "/app/ref_audio/examples/breezyvoice_example.txt",
+    "out": "/app/output/smoke/breezyvoice_smoke_zh.wav"
+  }
+]
