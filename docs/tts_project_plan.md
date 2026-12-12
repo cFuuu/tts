@@ -14,7 +14,7 @@
 
 | 項目 | 確認規格 | 技術備註與限制 |
 | :--- | :--- | :--- |
-| **作業系統** | Windows 11 | 需開啟 BIOS 虛擬化（Intel VT-x / AMD-V），安裝 Ubuntu 24.04 WSL 2 |
+| **作業系統** | Windows 11 | 需開啟 BIOS 虛擬化（Intel VT-x / AMD-V），安裝 Ubuntu 26.04 WSL 2 |
 | **顯示卡 (GPU)** | NVIDIA RTX 5070 Ti (16GB VRAM) | Blackwell 架構（`sm_120`）；容器內需 **CUDA 12.8+ & PyTorch `cu128`（2.7+）** |
 | **NVIDIA 驅動** | Windows 端 `610.52`（已確認達標） | **只裝在 Windows 端**，切勿在 WSL 2 內安裝 Linux 驅動或 CUDA Toolkit |
 | **記憶體 (RAM)** | 32 GB | 透過 `.wslconfig` 限制 WSL 2 上限為 `22GB`，啟用自動記憶體回收 |
@@ -27,11 +27,13 @@
 
 ### 1. 三大需求與引擎對應
 
-| 需求 | 任務內容 | 負責引擎 | 權重來源 (Hugging Face) | 預估 VRAM |
-| :--- | :--- | :--- | :--- | :--- |
-| **需求 1** | 日文配音 → 日文輸出 | **`IndexTTS-2.5`** | `IndexTeam/IndexTTS-2.5` | ~6–10 GB（BF16） |
-| **需求 2** | 日文配音 → 轉成中文 | **`IndexTTS-2.5`** | `IndexTeam/IndexTTS-2.5` | ~6–10 GB（BF16） |
-| **需求 3** | 台灣配音 → 台灣口音繁中 | **`MediaTek BreezyVoice`** | `MediaTek-Research/BreezyVoice` | ~4–6 GB |
+| 需求 | 任務內容 | 負責引擎 | 權重來源 (Hugging Face) | 權重大小 | 預估 VRAM（未實測） |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **需求 1** | 日文配音 → 日文輸出 | **`IndexTTS-2.5`** | `IndexTeam/IndexTTS-2.5` | 5.49 GB | ~6–10 GB（BF16） |
+| **需求 2** | 日文配音 → 轉成中文 | **`IndexTTS-2.5`** | `IndexTeam/IndexTTS-2.5` | （同上） | ~6–10 GB（BF16） |
+| **需求 3** | 台灣配音 → 台灣口音繁中 | **`MediaTek BreezyVoice`** | `MediaTek-Research/BreezyVoice` | 3.21 GB | ~4–6 GB |
+
+> VRAM 數字為原計畫估計，官方未公布，需於 Stage 5 以 `nvidia-smi` 實測。上游版本與依賴的查證結果見第七章。
 
 ### 2. 服務拓撲與統一 API 介面
 
@@ -75,8 +77,8 @@ WSL 本機控制 / 驗收腳本 (uv run scripts/verify_all.py)
 
 ```text
 ~/docker-stacks/tts/
-├── CLAUDE.md                        # AI 協作規範單一真實來源
-├── AGENTS.md -> CLAUDE.md           # 符號連結（供 Antigravity 等工具自動載入）
+├── AGENTS.md                        # AI 協作規範單一真實來源（各家 AI 工具共用）
+├── CLAUDE.md -> AGENTS.md           # 符號連結（供 Claude Code 自動載入）
 ├── .gitignore                       # 排除模型權重、音檔、.env、.venv
 ├── .env.example                     # 環境變數範本
 ├── .env                             # 本機實際設定（不進 Git）
@@ -121,15 +123,16 @@ WSL 本機控制 / 驗收腳本 (uv run scripts/verify_all.py)
    autoMemoryReclaim=gradual
    ```
    存檔後於 PowerShell 執行 `wsl --shutdown` 使其生效。
-4. **安裝 WSL 2 (Ubuntu 24.04)**：以系統管理員開啟 PowerShell 執行：
+4. **安裝 WSL 2 (Ubuntu 26.04)**：以系統管理員開啟 PowerShell 執行：
    ```powershell
-   wsl --install -d Ubuntu-24.04
+   wsl --install -d Ubuntu-26.04
+   wsl --set-default Ubuntu-26.04
    ```
    重開機後依指示設定 Ubuntu 帳號密碼。
 5. **安裝與設定 Docker Desktop for Windows**：
    - `Settings → General`：勾選 **Use the WSL 2 based engine**
-   - `Settings → Resources → WSL integration`：勾選啟用並開啟 **Ubuntu-24.04**，點擊 **Apply & restart**
-6. **Stage 0 驗收**：在 Ubuntu 24.04 終端機執行 GPU 穿透測試，確認印出 `RTX 5070 Ti`：
+   - `Settings → Resources → WSL integration`：勾選啟用並開啟 **Ubuntu-26.04**，點擊 **Apply & restart**
+6. **Stage 0 驗收**：在 Ubuntu 26.04 終端機執行 GPU 穿透測試，確認印出 `RTX 5070 Ti`（測試映像檔的 `ubuntu24.04` 是容器內系統，與 WSL 版本無關）：
    ```bash
    docker run --rm --gpus all nvidia/cuda:12.8.0-base-ubuntu24.04 nvidia-smi
    ```
@@ -137,7 +140,7 @@ WSL 本機控制 / 驗收腳本 (uv run scripts/verify_all.py)
 ---
 
 ### Stage 1：WSL 專案初始化與 AI 協作規範對齊
-1. 在 Ubuntu 24.04 安裝必要系統工具與 `uv`：
+1. 在 Ubuntu 26.04 安裝必要系統工具與 `uv`：
    ```bash
    sudo apt update && sudo apt install -y git git-lfs curl ffmpeg
    git lfs install
@@ -145,20 +148,20 @@ WSL 本機控制 / 驗收腳本 (uv run scripts/verify_all.py)
    source "$HOME/.local/bin/env"
    ```
 2. 建立 `~/docker-stacks/tts/` 目錄結構並執行 `git init`。
-3. 建立專案規範檔 `CLAUDE.md`，並建立 `AGENTS.md` 符號連結指向 `CLAUDE.md`（讓 Claude Code 與 Antigravity 共用同一份規則）：
+3. 建立專案規範檔 `AGENTS.md`（單一真實來源），並建立 `CLAUDE.md` 符號連結指向 `AGENTS.md`（讓 Claude Code 與 Antigravity 等工具共用同一份規則）：
    ```bash
-   ln -sf CLAUDE.md AGENTS.md
+   ln -sf AGENTS.md CLAUDE.md
    ```
 4. 建立 `.gitignore`、`.env.example`（定義 `INDEXTTS_PORT=8081`、`BREEZYVOICE_PORT=8082`、`TZ=Asia/Taipei`、`HF_TOKEN=`）與 `.env`。
-5. 使用 `uv init --no-readme` 與 `uv add requests soundfile numpy huggingface-hub python-dotenv` 建立本機腳本環境。
-6. **Stage 1 驗收**：目錄結構齊備、`uv` 與 `git lfs` 可正常執行、`CLAUDE.md` / `AGENTS.md` 連結有效。
+5. 使用 `uv init --bare` 與 `uv add requests soundfile numpy huggingface-hub python-dotenv` 建立本機腳本環境，並將 `pyproject.toml` 的 `requires-python` 設為 `>=3.12`（`uv init` 會依系統 Python 3.14 寫成 `>=3.14`，遷移到較舊 Ubuntu 時會無法安裝）。
+6. **Stage 1 驗收**：目錄結構齊備、`uv` 與 `git lfs` 可正常執行、`AGENTS.md` / `CLAUDE.md` 連結有效。
 
 ---
 
 ### Stage 2：模型權重下載與雙語參考音準備
 1. 撰寫 `scripts/init_assets.py`：
-   - 下載 `IndexTeam/IndexTTS-2.5` 至 `checkpoints/indextts-2.5/`。
-   - 下載 `MediaTek-Research/BreezyVoice` 至 `checkpoints/breezyvoice/`（並確認 `g2pW` 台灣多音字模型就緒）。
+   - 下載 `IndexTeam/IndexTTS-2.5` 至 `checkpoints/indextts-2.5/`（約 5.49 GB，鎖定 HF revision `c39ce5ba9815`）。
+   - 下載 `MediaTek-Research/BreezyVoice` 至 `checkpoints/breezyvoice/`（約 3.21 GB，鎖定 HF revision `e33b502e0ac2`；`BreezyVoice-300M` 指向同一份內容，擇一即可），並確認 `g2pW` 台灣多音字模型就緒（`g2pw` 套件的模型取得方式待 Stage 4 確認）。
    - 驗證 `ref_audio/` 內的參考乾聲是否存在、可讀且為合法 `.wav`（不硬塞不符語言的測試檔）。
 2. 準備兩組 5～10 秒乾淨參考音（單人聲、無背景音樂、附正確逐字稿）：
    - `ref_audio/ja_sample.wav` ＋ `ref_audio/ja_sample.txt`（日文角色乾聲與日文台詞）
@@ -169,12 +172,13 @@ WSL 本機控制 / 驗收腳本 (uv run scripts/verify_all.py)
 
 ### Stage 3：引擎 1 — `IndexTTS-2.5` 容器建置與驗收（需求 1 & 2）
 1. 撰寫 `services/indextts/Dockerfile`：
-   - Base Image：`nvidia/cuda:12.8.0-runtime-ubuntu24.04`
-   - 安裝 `git`、`git-lfs`、`ffmpeg`、`libsndfile1`、`curl` 與 `uv`，指定 **Python 3.11**。
-   - Clone `https://github.com/index-tts/index-tts.git`（**鎖定穩定 commit / tag**，避免上游浮動改壞建置）。
-   - 安裝依賴後，**強制驗證／重裝 PyTorch `cu128`**（`https://download.pytorch.org/whl/cu128`），確保支援 RTX 5070 Ti (`sm_120`) 不被覆蓋。
+   - Base Image：`nvidia/cuda:12.8.0-runtime-ubuntu24.04`（已確認存在）
+   - 安裝 `git`、`git-lfs`、`ffmpeg`、`libsndfile1`、`curl` 與 `uv`，指定 **Python 3.11**（上游要求 `>=3.10,<3.12`）。
+   - Clone `https://github.com/index-tts/index-tts.git` 並 checkout **`d9e41aac89fd00b3d71497fddb287b7f24613712`**（`main`，比 `v2.5.0` 多 11 個修正，含 WAV 飽和破音與 `do_sample` 參數修正，見第七章）。
+   - 以上游的 `uv sync` 安裝依賴（**不加** `--all-extras`：DeepSpeed 需 `nvcc`，`runtime` 映像檔沒有）。上游 `pyproject.toml` 已指定 `torch==2.8.*` 並從 `cu128` 索引安裝，不需另外重裝；建置結尾仍須驗證 `sm_120`。
 2. 撰寫 `services/indextts/server.py`（FastAPI）：
-   - 以 `use_bf16=True` 載入 `IndexTTS2`，降低顯存占用並發揮 Blackwell BF16 效能。
+   - 以 `from indextts.infer_v2_5 import IndexTTS2` 及 `IndexTTS2(cfg_path=".../config.yaml", model_dir="...", use_bf16=True)` 載入，降低顯存占用並發揮 Blackwell BF16 效能。
+   - 若要用文字控制情緒（`use_emo_text=True`），建構時需加 `use_qwen_emo=True`，否則上游會丟出 `RuntimeError`。
    - 實作 `GET /v1/health` 與 `POST /v1/tts`（支援情緒參考音或情緒控制選填參數）。
 3. 啟動與檢視日誌：
    ```bash
@@ -190,10 +194,11 @@ WSL 本機控制 / 驗收腳本 (uv run scripts/verify_all.py)
 
 ### Stage 4：引擎 2 — `BreezyVoice` 容器建置與驗收（需求 3）
 1. 撰寫 `services/breezyvoice/Dockerfile`：
-   - Base Image：**`nvidia/cuda:12.8.0-cudnn-runtime-ubuntu24.04`**（內建 cuDNN 9，確保 `onnxruntime-gpu` 順利啟用 GPU 推論）。
-   - 設定 `ENV PYTHONUTF8=1`，指定 **Python 3.10**。
-   - Clone `https://github.com/mtkresearch/BreezyVoice.git`（含 `--recursive` submodules，**鎖定穩定 commit**）。
-   - 清理 `onnxruntime` 衝突並安裝 CUDA 12 相容之 `onnxruntime-gpu`，最後鎖定 **PyTorch `cu128`** 支援 `sm_120`。
+   - Base Image：**`nvidia/cuda:12.8.0-cudnn-runtime-ubuntu24.04`**（已確認存在，內建 cuDNN 9，確保 `onnxruntime-gpu` 順利啟用 GPU 推論）。
+   - 設定 `ENV PYTHONUTF8=1`，指定 **Python 3.10**（**硬性限制**：`requirements.txt` 內的 `ttsfrd` wheel 只有 `cp310` 版）。
+   - Clone `https://github.com/mtkresearch/BreezyVoice.git` 並 checkout **`d592c9d3e8927a0f53f68616387060dcd32a05ea`**（上游沒有任何 tag；也沒有 submodule，`third_party/` 已直接收在 repo 內，不需 `--recursive`）。
+   - 上游 `requirements.txt` 鎖定 `torch==2.3.1`（`cu118`）與 `onnxruntime-gpu==1.16.0`（CUDA 11 版），**兩者都不支援 `sm_120`**，必須改裝 **PyTorch `cu128`（2.7+）** 與 CUDA 12 版 `onnxruntime-gpu`。CosyVoice 程式碼在新版 torch 下的相容性需實測（見第七章風險）。
+   - 上游已附 `Dockerfile`、`compose.yaml` 與 `api.py`（OpenAI 相容 API），撰寫時可參考。
 2. 撰寫 `services/breezyvoice/server.py`（FastAPI）：
    - 實作與引擎 1 一致的 `GET /v1/health` 與 `POST /v1/tts`，並完整保留 BreezyVoice 的注音標記語法（例如強制指定破音字讀音）。
 3. 啟動與檢視日誌：
@@ -226,6 +231,8 @@ WSL 本機控制 / 驗收腳本 (uv run scripts/verify_all.py)
 - [ ] **cuDNN 相依完整**：`BreezyVoice` 必用含 `cudnn` 的 CUDA 12.8 runtime 映像檔，避免 `onnxruntime-gpu` 靜默降級回 CPU。
 - [ ] **UTF-8 環境變數**：`BreezyVoice` 容器必須設置 `PYTHONUTF8=1`，避免繁中／注音處理編碼錯誤。
 - [ ] **鎖定上游版本**：兩個 Git repo 與主要套件版本皆鎖定，避免日後重編映像檔時因上游 API 改版而中斷。
+- [ ] **BreezyVoice 舊版依賴覆蓋**：確認 `torch` 與 `onnxruntime-gpu` 都已換成 CUDA 12 版本，沒有被 `requirements.txt` 的 `cu118` / 1.16.0 拉回去。
+- [ ] **IndexTTS 不裝 DeepSpeed**：`runtime` 映像檔沒有 `nvcc`，`uv sync` 不加 `--all-extras`。
 
 ---
 
@@ -234,3 +241,53 @@ WSL 本機控制 / 驗收腳本 (uv run scripts/verify_all.py)
 1. **需求 2 進階去大陸腔（音色與口音分離）**：若 Stage 3 試聽 `02_ja_to_zh.wav` 覺得中國模型口音過重，可新增第三個容器 **`Seed-VC`**，串接為 `BreezyVoice（生成 100% 台灣腔中文底音） → Seed-VC（轉換為日文角色聲線）`，現有兩容器完全沿用。
 2. **動畫素材前處理管線**：從 D 槽原始影片自動提取音軌 → UVR5 去伴奏 → 自動裁切 5–10 秒參考乾聲。
 3. **低延遲即時串流（Discord / VB-Cable）**：若未來有即時聊天變聲需求，可再補掛低延遲引擎（如 `CosyVoice 3`）與 Windows 端 VB-Cable 串流播放腳本。
+
+---
+
+## 七、上游版本查證紀錄（2026-12-13）
+
+> 以 `git ls-remote`、GitHub API、Hugging Face API 與 `docker manifest inspect` 實際查詢。重新建置前若要升級版本，先更新本章再改 Dockerfile。
+
+### 1. 鎖定版本
+
+| 項目 | 鎖定值 | 備註 |
+| :--- | :--- | :--- |
+| `index-tts` 程式碼 | `d9e41aac89fd00b3d71497fddb287b7f24613712`（`main`，2026-09-29） | Tag 只有 `v1.5.0`、`v2.0.0`、`v2.5.0`（2026-08-13）；`main` 比 `v2.5.0` 多 11 個 commit |
+| `IndexTeam/IndexTTS-2.5` 權重 | HF revision `c39ce5ba981572cb187443877ff559dfb246ce63` | 22 個檔案、5.49 GB，未設 gated；授權欄為 `other`（bilibili Model License） |
+| `BreezyVoice` 程式碼 | `d592c9d3e8927a0f53f68616387060dcd32a05ea`（`main`，2025-06-21） | 沒有 tag、沒有 submodule，最後更新為 2025-06 |
+| `MediaTek-Research/BreezyVoice` 權重 | HF revision `e33b502e0ac21c16b0ee0d00df66ac3fa737393d` | 154 個檔案、3.21 GB，Apache-2.0；`BreezyVoice-300M` 回傳相同 revision |
+| IndexTTS 基底映像檔 | `nvidia/cuda:12.8.0-runtime-ubuntu24.04` | 已確認存在 |
+| BreezyVoice 基底映像檔 | `nvidia/cuda:12.8.0-cudnn-runtime-ubuntu24.04` | 已確認存在（`12.8.1-cudnn-runtime-ubuntu24.04` 亦存在） |
+
+### 2. 選 `main` commit 而非 `v2.5.0` tag 的原因
+
+`v2.5.0` 之後的修正中，與推論品質直接相關的有：
+
+- `ee40fa7d6c6b`：寫檔前正規化波形，避免 WAV 飽和破音（#773）
+- `6e353fe2611a`：`do_sample` 參數在 v2 / v2.5 沒有正確傳遞（#768）
+- `d9e41aac89fd`：句尾加淡出，避免停止符過早時的咔噠聲（#806）
+- `9ebf46dd3ea9`、`e3f3c60d4555`：v2.5 推論效能改善（#816、#796）
+
+其餘為 WebUI 與文件修正，不影響 API 服務。
+
+### 3. 上游依賴需求
+
+| 項目 | IndexTTS（`v2.5.0` 的 `pyproject.toml`） | BreezyVoice（`requirements.txt`） |
+| :--- | :--- | :--- |
+| Python | `>=3.10,<3.12` | 3.10（`ttsfrd` 只有 `cp310` wheel） |
+| PyTorch | `torch==2.8.*`，已設定 `cu128` 索引 | `torch==2.3.1`，`cu118` 索引 → **需覆蓋** |
+| ONNX Runtime | — | `onnxruntime-gpu==1.16.0`（CUDA 11）→ **需覆蓋** |
+| DeepSpeed | 選用 extra（`0.17.1`） | `0.14.2`（Linux 必裝）→ 需評估是否移除 |
+| 安裝方式 | `uv sync` | `pip install -r requirements.txt` |
+
+### 4. 尚未查證／待實測
+
+| # | 項目 | 何時處理 |
+| :--- | :--- | :--- |
+| 1 | 兩個引擎的實際 VRAM 占用，以及雙開是否超過 16 GB | Stage 5 |
+| 2 | BreezyVoice（CosyVoice 架構）在 torch 2.7+ / cu128 下能否執行 | Stage 4 |
+| 3 | BreezyVoice 的 `deepspeed==0.14.2` 在 runtime 映像檔能否安裝，或可否移除 | Stage 4 |
+| 4 | `g2pw` 套件的模型下載方式與存放位置 | Stage 4 |
+| 5 | bilibili Model License 對個人用途與聲音克隆的限制（使用者已閱讀） | — |
+
+> 已確認：`v2.5.0` 到鎖定的 `main` commit 之間只改了推論程式、WebUI、測試與文件，`pyproject.toml` 未變動，第 3 節的依賴需求同樣適用。
