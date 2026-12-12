@@ -1,0 +1,8 @@
+[
+  {
+    "text": "測試成功，這是本地伺服器產生的語音。",
+    "lang": "zh",
+    "ref": "/app/ref_audio/examples/indextts_voice_09_zh.wav",
+    "out": "/app/output/smoke/indextts_smoke_zh.wav"
+  }
+]

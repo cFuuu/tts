@@ -1,0 +1,14 @@
+[
+  {
+    "text": "こんにちは、今日はいい天気ですね。え、本当にそれでいいの？絶対に負けない、みんなを守るんだから！",
+    "lang": "ja",
+    "ref": "/app/ref_audio/ja_sample.wav",
+    "out": "/app/output/01_ja_to_ja.wav"
+  },
+  {
+    "text": "今天天氣很好，我們和朋友一起去散步。垃圾要記得分類，星期三晚上收回收。",
+    "lang": "zh",
+    "ref": "/app/ref_audio/ja_sample.wav",
+    "out": "/app/output/02_ja_to_zh.wav"
+  }
+]

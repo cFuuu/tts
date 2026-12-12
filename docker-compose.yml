@@ -1,0 +1,69 @@
+# 雙引擎編排：依 profile 啟動，避免同時占滿 16GB VRAM
+#   docker compose --profile ja up -d    # IndexTTS-2.5（需求 1、2）
+#   docker compose --profile tw up -d    # BreezyVoice（需求 3）
+#   docker compose --profile all up -d   # 兩者同時
+# 目前服務以 sleep 常駐，用 docker compose exec 執行 synth.py；日後改為 server.py 並加上 healthcheck
+
+x-gpu: &gpu
+  deploy:
+    resources:
+      reservations:
+        devices:
+          - driver: nvidia
+            count: 1
+            capabilities: [gpu]
+
+services:
+  indextts-api:
+    <<: *gpu
+    build:
+      context: ./services/indextts
+    image: local/indextts:2.5-d9e41aa
+    container_name: tts-indextts
+    profiles: ["ja", "all"]
+    restart: unless-stopped
+    shm_size: "4gb"
+    # 以 WSL 使用者身分執行，掛載目錄內產生的檔案才不會變成 root 擁有
+    user: "${UID:-1000}:${GID:-1000}"
+    environment:
+      - TZ=${TZ:-Asia/Taipei}
+      - HF_TOKEN=${HF_TOKEN:-}
+      - INDEXTTS_MODEL_DIR=/app/checkpoints/indextts-2.5
+      - HOME=/tmp
+      - NUMBA_CACHE_DIR=/tmp/numba_cache
+    volumes:
+      - ./checkpoints:/app/checkpoints
+      - ./ref_audio:/app/ref_audio:ro
+      - ./output:/app/output
+      - ./services/indextts:/app/service:ro
+    ports:
+      - "127.0.0.1:${INDEXTTS_PORT:-8081}:8000"
+
+  breezyvoice-api:
+    <<: *gpu
+    build:
+      context: ./services/breezyvoice
+    image: local/breezyvoice:d592c9d
+    container_name: tts-breezyvoice
+    profiles: ["tw", "all"]
+    restart: unless-stopped
+    shm_size: "4gb"
+    # 以 WSL 使用者身分執行，掛載目錄內產生的檔案才不會變成 root 擁有
+    user: "${UID:-1000}:${GID:-1000}"
+    environment:
+      - TZ=${TZ:-Asia/Taipei}
+      - HF_TOKEN=${HF_TOKEN:-}
+      - BREEZYVOICE_MODEL_DIR=/app/checkpoints/breezyvoice
+      - G2PW_MODEL_DIR=/app/checkpoints/g2pw/G2PWModel
+      # g2pW 需要的 bert-base-chinese tokenizer 存在掛載目錄，避免每次重新下載
+      - HF_HOME=/app/checkpoints/hf_home
+      - HOME=/tmp
+      - NUMBA_CACHE_DIR=/tmp/numba_cache
+      - MPLCONFIGDIR=/tmp/matplotlib
+    volumes:
+      - ./checkpoints:/app/checkpoints
+      - ./ref_audio:/app/ref_audio:ro
+      - ./output:/app/output
+      - ./services/breezyvoice:/app/service:ro
+    ports:
+      - "127.0.0.1:${BREEZYVOICE_PORT:-8082}:8000"
