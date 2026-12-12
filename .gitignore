@@ -3,8 +3,8 @@
 __pycache__/
 *.pyc
 checkpoints/
-ref_audio/*.wav
-ref_audio/*.mp3
+ref_audio/**/*.wav
+ref_audio/**/*.mp3
 output/*
 !output/.gitkeep
 logs/
