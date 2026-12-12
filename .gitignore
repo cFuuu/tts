@@ -8,3 +8,4 @@ ref_audio/**/*.mp3
 output/*
 !output/.gitkeep
 logs/
+ref_audio/_corpora/
