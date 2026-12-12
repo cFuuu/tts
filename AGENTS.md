@@ -2,6 +2,8 @@
 
 > 實作計畫見 `docs/tts_project_plan.md`。`docs/tts_project_workflow.md`（Fish Speech V1.5 單引擎）已過時，僅供參考。
 
+> **開始工作前：** 先讀 `docs/session_handoff.md`（目前的工作承接計畫與已取得的授權），並用 `gh issue list` 查看進度。
+
 ## 1. Architecture & Environment Constraints
 - **Target Hardware:** NVIDIA RTX 5070 Ti (Blackwell `sm_120`). Container PyTorch MUST be 2.7+ built for CUDA 12.8 (`cu128`).
 - **Dual Engine, Isolated Containers:** `indextts-api` (IndexTTS-2.5, Python 3.11, port `INDEXTTS_PORT`) and `breezyvoice-api` (BreezyVoice, Python 3.10, port `BREEZYVOICE_PORT`). Each has its own Dockerfile under `services/<engine>/`; never merge their dependencies.
