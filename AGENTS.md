@@ -34,6 +34,7 @@
   - Type: `Feat` / `Fix` / `Docs` / `Style` / `Refactor` / `Perf` / `Test` / `Build` / `CI` / `Chore` / `Revert`
   - Subject in Traditional Chinese, imperative mood, ≤50 characters, no trailing period; with a task number, write `Type: Task X.Y.Z summary`
   - Body must list the actual changes per file (`- file path: what changed`), never just "see XXX.md"
+- **Commit message template:** Follow `.gitmessage` in the repo root (set as this repo's `commit.template`). It takes precedence over the summary above: body explains *why*, lists per-file changes, wraps at 72 chars, and the footer references issues (`Closes #N` / `Related: #N`).
 - Commit after each completed task/stage; **never push unless I ask**
 - Before starting work: `git status` to confirm clean, then `git pull --rebase` (multi-device sync)
 
