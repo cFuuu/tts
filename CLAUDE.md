@@ -1,15 +1,20 @@
-# Project Rules: TTS Server (Fish Speech V1.5)
+# Project Rules: TTS Server (IndexTTS-2.5 + BreezyVoice dual engine)
+
+> 實作計畫見 `docs/tts_project_plan.md`。`docs/tts_project_workflow.md`（Fish Speech V1.5 單引擎）已過時，僅供參考。
 
 ## 1. Architecture & Environment Constraints
 - **Target Hardware:** NVIDIA RTX 5070 Ti (Blackwell `sm_120`). Container PyTorch MUST be 2.7+ built for CUDA 12.8 (`cu128`).
-- **Pinned Upstream:** Fish Speech is pinned to git tag `v1.5.1`. Do not switch to `main` (different architecture, incompatible CLI and checkpoints).
+- **Dual Engine, Isolated Containers:** `indextts-api` (IndexTTS-2.5, Python 3.11, port `INDEXTTS_PORT`) and `breezyvoice-api` (BreezyVoice, Python 3.10, port `BREEZYVOICE_PORT`). Each has its own Dockerfile under `services/<engine>/`; never merge their dependencies.
+- **Pinned Upstream:** Pin every upstream git repo to a stable commit or tag. Never clone a floating branch. Verify `torch.cuda.get_arch_list()` contains `sm_120` at the end of each image build.
 - **Portability:** Runs on Windows WSL 2 now, migrates to standalone Ubuntu Server later. Use relative paths (`./`) in `docker-compose.yml` and lowercase `snake_case` filenames.
 - **Stateless Containers:** Never bake model weights or audio files into Docker images. Mount `./checkpoints`, `./ref_audio`, and `./output`.
+- **VRAM Budget:** 16 GB total. Use Compose profiles (`ja`, `tw`, `all`) to control which engines run.
 
 ## 2. Coding & AI Collaboration Guidelines
 - **Keep It Simple:** Concise, single-responsibility scripts. No unnecessary abstraction layers.
-- **Unified API Interface:** Client scripts talk to the server only via HTTP (`http://127.0.0.1:${TTS_PORT}/v1/tts`), never via shared temp files.
+- **Unified API Interface:** Both engines expose `GET /v1/health` and `POST /v1/tts`. Client scripts talk to them only via HTTP (`http://127.0.0.1:${INDEXTTS_PORT}` / `http://127.0.0.1:${BREEZYVOICE_PORT}`), never via shared temp files.
 - **Step-by-Step Verification:** Verify each component before moving on. Check `docker compose logs` when debugging server errors.
+- **Licensing:** IndexTTS-2.5 uses the bilibili Model License; BreezyVoice is Apache-2.0 (partly derived from CosyVoice). Check terms before any non-personal use.
 
 ## 3. Security & Execution Boundaries
 - **Allowed Scope:** Create/edit files and run `docker compose` or `uv run` only inside `~/docker-stacks/tts/`.
