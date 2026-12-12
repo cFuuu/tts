@@ -7,3 +7,4 @@ ref_audio/*.wav
 ref_audio/*.mp3
 output/*
 !output/.gitkeep
+logs/
