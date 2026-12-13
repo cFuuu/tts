@@ -9,7 +9,7 @@
 
 ## 預設參考音
 
-- `ja_sample.wav` ← `candidates/ja_amitaro_runrun.wav`
+- `ja_sample.wav` ← `candidates/ja_amitaro_normal.wav`
 - `tw_sample.wav` ← `candidates/tw_cv_young_1.wav`
 
 ## 候選參考音

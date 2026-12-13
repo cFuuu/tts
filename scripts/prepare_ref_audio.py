@@ -98,7 +98,7 @@ CORPUS_SOURCES = {
     },
 }
 N_CV = {"ja": 1, "tw": 3}  # Common Voice 每種語言取幾位候選（不同說話者）
-DEFAULT_JA = "ja_amitaro_runrun"  # ja_sample.wav 預設採用的候選（不存在時退回 Common Voice）
+DEFAULT_JA = "ja_amitaro_normal"  # ja_sample.wav 預設採用的候選（不存在時退回 Common Voice）
 
 EXAMPLES = [
     # (輸出檔名, 網址, 說明)
