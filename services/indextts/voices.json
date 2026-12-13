@@ -1,0 +1,9 @@
+{
+  "ja_amitaro_normal": {
+    "default": true,
+    "lang": "ja",
+    "ref": "/app/ref_audio/candidates/ja_amitaro_normal.wav",
+    "description": "日文動漫風格年輕女聲（あみたろ ITA コーパス「ノーマル」）",
+    "credit": "学習データ：あみたろの声素材工房（https://amitaro.net/）"
+  }
+}

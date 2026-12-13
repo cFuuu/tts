@@ -37,6 +37,11 @@ RUN python -c "import torch; flags = torch._C._cuda_getArchFlags(); print('torch
 COPY prewarm.py /tmp/prewarm.py
 RUN python /tmp/prewarm.py
 
+# HTTP API（server.py）用；放在最後一層，改版時不必重建前面的大型層
+RUN uv pip install --python /opt/index-tts/.venv/bin/python "fastapi==0.168.0" "uvicorn==0.56.0" \
+    && python -c "import fastapi, uvicorn, torch; print('fastapi', fastapi.__version__, 'uvicorn', uvicorn.__version__, 'torch', torch.__version__)"
+
 WORKDIR /app
 
-CMD ["sleep", "infinity"]
+# 預設啟動 API；批次產出仍可用 docker compose exec 執行 synth.py
+CMD ["uvicorn", "server:app", "--app-dir", "/app/service", "--host", "0.0.0.0", "--port", "8000"]

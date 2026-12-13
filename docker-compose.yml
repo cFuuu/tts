@@ -2,7 +2,8 @@
 #   docker compose --profile ja up -d    # IndexTTS-2.5（需求 1、2）
 #   docker compose --profile tw up -d    # BreezyVoice（需求 3）
 #   docker compose --profile all up -d   # 兩者同時
-# 目前服務以 sleep 常駐，用 docker compose exec 執行 synth.py；日後改為 server.py 並加上 healthcheck
+#   docker compose --profile ja --profile tunnel up -d   # IndexTTS API ＋ Cloudflare 臨時網址
+# indextts-api 啟動 HTTP API（server.py）；breezyvoice-api 仍以 sleep 常駐，用 docker compose exec 執行 synth.py
 
 x-gpu: &gpu
   deploy:
@@ -31,6 +32,9 @@ services:
       - INDEXTTS_MODEL_DIR=/app/checkpoints/indextts-2.5
       - HOME=/tmp
       - NUMBA_CACHE_DIR=/tmp/numba_cache
+      - TTS_API_TOKEN=${TTS_API_TOKEN:-}
+      - TTS_IDLE_SECONDS=${TTS_IDLE_SECONDS:-600}
+      - TTS_MAX_CHARS=${TTS_MAX_CHARS:-200}
     volumes:
       - ./checkpoints:/app/checkpoints
       - ./ref_audio:/app/ref_audio:ro
@@ -38,6 +42,24 @@ services:
       - ./services/indextts:/app/service:ro
     ports:
       - "127.0.0.1:${INDEXTTS_PORT:-8081}:8000"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+
+  # Cloudflare 臨時網址（*.trycloudflare.com）：不需帳號與網域，但每次重啟網址都會改變，只適合測試
+  # 網址查詢：bash scripts/tunnel_url.sh
+  tunnel:
+    image: cloudflare/cloudflared:2026.12.0
+    container_name: tts-tunnel
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "--url", "http://indextts-api:8000"]
+    depends_on:
+      indextts-api:
+        condition: service_healthy
 
   breezyvoice-api:
     <<: *gpu

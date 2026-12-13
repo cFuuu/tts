@@ -1,6 +1,6 @@
 """IndexTTS-2.5 推論封裝。
 
-synthesize() 是唯一的推論入口：現在由 CLI 呼叫，之後的 server.py 直接 import 同一個函式。
+synthesize() 是唯一的推論入口：CLI 與 server.py 共用同一個函式。
 
 用法（在容器內）：
     python /app/service/synth.py --jobs /app/service/jobs/stage3.json
@@ -35,6 +35,25 @@ def load_model(model_dir: str = MODEL_DIR):
             use_qwen_emo=False,  # 不使用文字情緒控制，省 VRAM
         )
     return _tts
+
+
+def is_loaded() -> bool:
+    return _tts is not None
+
+
+def unload_model() -> None:
+    """釋放模型與 VRAM（API 閒置時呼叫）；下次 load_model() 會重新載入。"""
+    global _tts
+    if _tts is None:
+        return
+    import gc
+
+    import torch
+
+    _tts = None
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
 
 
 def synthesize(text: str, ref_wav: str, out_path: str, lang: str, ref_text: str | None = None, **options) -> Path:
