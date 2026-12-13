@@ -6,7 +6,8 @@
 端點：
     GET  /health   服務狀態（不需驗證）
     GET  /voices   可用語音包（需 Bearer token）
-    POST /tts      {"text": "...", "voice": "ja_amitaro_normal", "format": "mp3"} → 音訊（需 Bearer token）
+    POST /tts      {"text": "...", "voice": "ja_amitaro_normal", "format": "mp3",
+                    "emotion": "happy", "emotion_strength": 0.8} → 音訊（需 Bearer token）
 
 環境變數：
     TTS_API_TOKEN     必填，Bearer token；未設定時所有需驗證的端點回 503
@@ -92,10 +93,36 @@ def require_token(authorization: str | None = Header(default=None)) -> None:
         raise HTTPException(401, "未授權", headers={"WWW-Authenticate": "Bearer"})
 
 
+# IndexTTS2 情緒向量的維度順序（順序不可更動，見上游 normalize_emo_vec）
+EMOTIONS = ("happy", "angry", "sad", "afraid", "disgusted", "melancholic", "surprised", "calm")
+Emotion = Literal["happy", "angry", "sad", "afraid", "disgusted", "melancholic", "surprised", "calm"]
+
+
 class TTSRequest(BaseModel):
     text: str = Field(min_length=1, max_length=MAX_CHARS, description=f"要合成的文字，最多 {MAX_CHARS} 字")
     voice: str | None = Field(default=None, description=f"語音包 ID，省略時使用 {DEFAULT_VOICE}")
     format: Literal["mp3", "wav"] = "mp3"
+    emotion: Emotion | None = Field(default=None, description="單一情緒；省略時語氣跟隨參考音")
+    emotion_strength: float = Field(default=0.8, ge=0.0, le=1.0, description="emotion 的強度 0–1")
+    emotion_vector: dict[Emotion, float] | None = Field(
+        default=None, description="進階：多種情緒混合，例如 {\"happy\": 0.5, \"surprised\": 0.3}；不可與 emotion 同時使用")
+
+
+def build_emo_vector(req: TTSRequest) -> list[float] | None:
+    """把請求轉成 8 維情緒向量；未指定情緒時回傳 None（語氣跟隨參考音）。"""
+    if req.emotion and req.emotion_vector:
+        raise HTTPException(422, "emotion 與 emotion_vector 只能擇一")
+    if req.emotion:
+        weights = {req.emotion: req.emotion_strength}
+    elif req.emotion_vector:
+        weights = req.emotion_vector
+        if any(not 0.0 <= w <= 1.0 for w in weights.values()):
+            raise HTTPException(422, "emotion_vector 每個值須介於 0–1")
+    else:
+        return None
+    if not any(weights.values()):
+        return None
+    return [float(weights.get(e, 0.0)) for e in EMOTIONS]
 
 
 def encode(raw: Path, fmt: str) -> bytes:
@@ -137,6 +164,7 @@ def tts(req: TTSRequest) -> Response:
     voice = VOICES.get(voice_id)
     if voice is None:
         raise HTTPException(404, f"找不到語音包 {voice_id!r}，可用：{', '.join(VOICES)}")
+    emo = build_emo_vector(req)
 
     with tempfile.TemporaryDirectory() as d:
         raw = Path(d) / "raw.wav"
@@ -144,7 +172,11 @@ def tts(req: TTSRequest) -> Response:
             cold = not synth.is_loaded()
             t0 = time.perf_counter()
             try:
-                synth.synthesize(text, voice["ref"], str(raw), voice["lang"])
+                options = {}
+                if emo is not None:
+                    # 沿用上游 WebUI 的作法：依情緒加權修正，且總和不超過 0.8，避免聲音失真
+                    options["emo_vector"] = synth.load_model().normalize_emo_vec(emo, apply_bias=True)
+                synth.synthesize(text, voice["ref"], str(raw), voice["lang"], **options)
             except Exception as e:
                 log.exception("合成失敗（%d 字）", len(text))
                 if "CUDA error" in str(e):
@@ -166,5 +198,6 @@ def tts(req: TTSRequest) -> Response:
             "X-Voice-Credit": quote(voice["credit"]),  # header 只能放 ASCII，以 URL 編碼保留日文標註
             "X-Synthesis-Seconds": f"{elapsed:.1f}",
             "X-Model-Cold-Start": str(cold).lower(),
+            "X-Emotion": ",".join(f"{e}={w:g}" for e, w in zip(EMOTIONS, emo) if w) if emo else "none",
         },
     )
